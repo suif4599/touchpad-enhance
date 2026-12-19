@@ -11,7 +11,7 @@ The daemon grabs the touchpad exclusively (`EVIOCGRAB`), mirrors it onto a uinpu
 - **Edge-based Control**: Swipe on the left edge to adjust screen brightness, right edge for volume control.
 - **Grab + Forward**: The original touchpad is grabbed exclusively and re-emitted through a uinput mirror device, so the daemon can selectively suppress events that trigger gestures.
 - **Four Runtime States** (`active` / `inactive` / `disable-touchpad` / `control-only`), switchable live via `touchpad-enhance-ctl`.
-- **Automatic Detection**: Automatically detects and uses the first available touchpad device.
+- **Automatic Detection**: Detects the touchpad dynamically as devices are added or removed, driven by inotify events rather than polling.
 - **Manual Device Selection**: Option to manually specify touchpad device for systems with multiple touchpads.
 - **Configurable**: Adjustable edge width, scroll thresholds, and axis inversion.
 - **Systemd Integration**: Runs as a background service for seamless operation.

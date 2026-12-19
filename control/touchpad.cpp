@@ -12,6 +12,12 @@
 namespace touchpad {
 
 bool isTouchpad(int fd) {
+    struct input_id id;
+    if (ioctl(fd, EVIOCGID, &id) == 0 &&
+        id.vendor == VENDOR_ID && id.product == PRODUCT_ID) {
+        return false;
+    }
+
     unsigned char evBits[(EV_MAX + 7) / 8];
     std::memset(evBits, 0, sizeof(evBits));
     if (ioctl(fd, EVIOCGBIT(0, sizeof(evBits)), evBits) < 0) return false;
@@ -52,46 +58,25 @@ int openAndGrab(const std::string& deviceFile) {
     return openGrabAndVerify(deviceFile);
 }
 
-int detectAndGrab() {
+std::vector<std::string> findTouchpads() {
     struct dirent **namelist;
     int n = scandir("/dev/input", &namelist, nullptr, alphasort);
     if (n < 0) throw std::runtime_error("Unable to scan /dev/input directory");
 
-    int fd = -1;
-    int found = 0;
+    std::vector<std::string> paths;
     for (int i = 0; i < n; ++i) {
-        if (std::strncmp(namelist[i]->d_name, "event", 5) != 0) {
-            free(namelist[i]);
-            continue;
-        }
-        std::string devicePath = std::string("/dev/input/") + namelist[i]->d_name;
-        int testFd = open(devicePath.c_str(), O_RDWR);
-        if (testFd >= 0) {
-            if (isTouchpad(testFd)) {
-                ++found;
-                if (fd < 0) {
-                    fd = testFd;
-                } else {
-                    close(testFd);
-                }
-            } else {
+        if (std::strncmp(namelist[i]->d_name, "event", 5) == 0) {
+            std::string devicePath = std::string("/dev/input/") + namelist[i]->d_name;
+            int testFd = open(devicePath.c_str(), O_RDONLY | O_CLOEXEC);
+            if (testFd >= 0) {
+                if (isTouchpad(testFd)) paths.push_back(devicePath);
                 close(testFd);
             }
         }
         free(namelist[i]);
     }
     free(namelist);
-
-    if (found == 0) throw std::runtime_error("No touchpad device found");
-    if (found > 1) {
-        close(fd);
-        throw std::runtime_error("Multiple touchpad devices found");
-    }
-    if (ioctl(fd, EVIOCGRAB, 1) < 0) {
-        close(fd);
-        throw std::runtime_error("Failed to grab touchpad device");
-    }
-    return fd;
+    return paths;
 }
 
 } // namespace touchpad
@@ -282,7 +267,8 @@ void Touchpad::next() {
     struct input_event ev;
     ssize_t n = read(fd, &ev, sizeof(ev));
     if (n != sizeof(ev)) {
-        if (errno == EINTR) return;
+        if (n < 0 && errno == EINTR) return;
+        if (n == 0 || errno == ENODEV || errno == ENXIO) throw touchpad::DeviceRemoved();
         throw std::runtime_error("Failed to read input event");
     }
 

@@ -5,14 +5,23 @@
 #include "control/emulator.h"
 #include "state.h"
 #include <linux/input.h>
+#include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace touchpad {
+    constexpr uint16_t VENDOR_ID = 0x1234;
+    constexpr uint16_t PRODUCT_ID = 0x5678;
+
+    struct DeviceRemoved : std::runtime_error {
+        DeviceRemoved() : std::runtime_error("Touchpad device removed") {}
+    };
+
     bool isTouchpad(int fd);
     int openAndGrab(const std::string& deviceFile);
-    int detectAndGrab();
+    std::vector<std::string> findTouchpads();
 }
 
 class Touchpad {
@@ -55,6 +64,7 @@ public:
     Touchpad(Touchpad&&) = delete;
     Touchpad& operator=(Touchpad&&) = delete;
 
+    int deviceFd() const { return fd; }
     void next(); // Blocking
 };
 
